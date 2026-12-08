@@ -193,11 +193,12 @@ fun ChatScreen(
                                 ProviderPillBadge(
                                     providerType = selectedProfile.providerType,
                                     label = selectedProfile.name,
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
                                 Text(
                                     text = (selectedModelId ?: selectedProfile.selectedModelId)
                                         .removePrefix("models/")
-                                        .take(22),
+                                        .take(18),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -583,9 +584,10 @@ private fun NewConversationLanding(
                 }
             }
         } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ProviderPillBadge(
                     providerType = selectedProfile.providerType,
