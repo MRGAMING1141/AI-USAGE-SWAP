@@ -163,12 +163,11 @@ fun SettingsScreen(
                                 is UpdateCheckState.Downloading -> "Saving ${updateState.release.apkFileName}..."
                                 is UpdateCheckState.Downloaded -> "Saved ${updateState.fileName}"
                                 is UpdateCheckState.Checking -> "Checking GitHub Releases..."
-                                else -> "Save this Release APK directly to your device or enter a GitHub repo for online updates."
+                                else -> "Save or share this APK directly, or enter a GitHub repo for online updates."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = when (updateState) {
                                 is UpdateCheckState.UpdateAvailable, is UpdateCheckState.Downloaded -> extended.success
-                                is UpdateCheckState.Error -> extended.danger
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
@@ -301,35 +300,26 @@ fun SettingsScreen(
                 }
 
                 if (validRepoSlug != null || updateState is UpdateCheckState.UpdateAvailable || updateState is UpdateCheckState.UpToDate) {
-                    OutlinedButton(
-                        onClick = {
-                            when (updateState) {
-                                is UpdateCheckState.UpdateAvailable -> {
-                                    if (updateState.release.apkDownloadUrl != null) {
-                                        onDownloadReleaseApk(updateState.release)
-                                    } else if (updateState.release.htmlReleaseUrl.isNotBlank()) {
-                                        onOpenReleasesPage(updateState.release.htmlReleaseUrl)
-                                    }
+                    if (updateState is UpdateCheckState.UpdateAvailable) {
+                        OutlinedButton(
+                            onClick = {
+                                if (updateState.release.apkDownloadUrl != null) {
+                                    onDownloadReleaseApk(updateState.release)
+                                } else if (updateState.release.htmlReleaseUrl.isNotBlank()) {
+                                    onOpenReleasesPage(updateState.release.htmlReleaseUrl)
                                 }
-                                else -> validRepoSlug?.let(onCheckUpdates)
-                            }
-                        },
-                        enabled = updateState !is UpdateCheckState.Checking && updateState !is UpdateCheckState.Downloading,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("download_latest_release_apk_button"),
-                    ) {
-                        Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            when (updateState) {
-                                is UpdateCheckState.UpdateAvailable -> "Download Newer Release APK (v${updateState.release.versionName})"
-                                is UpdateCheckState.Downloading -> "Saving / Downloading APK..."
-                                else -> "Check & Download Latest Release"
-                            }
-                        )
+                            },
+                            enabled = !isSharingApk,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("download_latest_release_apk_button"),
+                        ) {
+                            Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Download Newer APK (v${updateState.release.versionName})", maxLines = 1)
+                        }
                     }
 
                     Row(
@@ -338,12 +328,14 @@ fun SettingsScreen(
                     ) {
                         OutlinedButton(
                             onClick = { validRepoSlug?.let(onCheckUpdates) },
-                            enabled = validRepoSlug != null && updateState !is UpdateCheckState.Checking && updateState !is UpdateCheckState.Downloading,
+                            enabled = validRepoSlug != null && !isSharingApk && updateState !is UpdateCheckState.Checking && updateState !is UpdateCheckState.Downloading,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
+                                .height(48.dp)
                                 .testTag("check_apk_updates_button"),
                         ) {
-                            Text("Check Updates")
+                            Text("Check Updates", maxLines = 1)
                         }
                         val releasesUrl = when (updateState) {
                             is UpdateCheckState.UpdateAvailable -> updateState.release.htmlReleaseUrl.takeIf { it.isNotBlank() }
@@ -353,13 +345,15 @@ fun SettingsScreen(
                         if (releasesUrl != null) {
                             OutlinedButton(
                                 onClick = { onOpenReleasesPage(releasesUrl) },
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .height(48.dp)
                                     .testTag("open_releases_page_button"),
                             ) {
                                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Releases Page")
+                                Text("Releases", maxLines = 1)
                             }
                         }
                     }

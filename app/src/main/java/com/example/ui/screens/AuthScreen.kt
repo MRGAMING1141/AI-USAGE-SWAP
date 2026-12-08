@@ -325,7 +325,6 @@ fun LoginSettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = when (updateState) {
                                     is UpdateCheckState.UpdateAvailable, is UpdateCheckState.Downloaded -> extended.success
-                                    is UpdateCheckState.Error -> extended.danger
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                             )
@@ -483,7 +482,8 @@ fun LoginSettingsScreen(
                                         "Download v${updateState.release.versionName}"
                                     } else {
                                         "Check Updates"
-                                    }
+                                    },
+                                    maxLines = 1,
                                 )
                             }
                             val releasesUrl = when (updateState) {
@@ -501,7 +501,7 @@ fun LoginSettingsScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Releases Page")
+                                    Text("Releases", maxLines = 1)
                                 }
                             }
                         }

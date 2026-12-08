@@ -38,6 +38,14 @@ class ApkUpdateAndSecurityTest {
         )
         assertEquals(
             "example-owner/example-repo",
+            ApkUpdateManager.sanitizeRepoSlug("https://www.github.com/example-owner/example-repo/releases/latest")
+        )
+        assertEquals(
+            "example-owner/example-repo",
+            ApkUpdateManager.sanitizeRepoSlug("https://github.com/example-owner/example-repo.git")
+        )
+        assertEquals(
+            "example-owner/example-repo",
             ApkUpdateManager.sanitizeRepoSlug("example-owner/example-repo")
         )
         assertNull(ApkUpdateManager.sanitizeRepoSlug(""))

@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
@@ -124,36 +125,62 @@ class ApkUpdateManager(
         }
         val cleanSlug = sanitizeRepoSlug(repoSlug)
             ?: return@withContext Result.failure(
-                IllegalArgumentException("Invalid GitHub repository format. Use owner/repo.")
+                IllegalArgumentException("Invalid GitHub repository format. Use owner/repo or a full github.com/owner/repo URL.")
             )
 
-        val request = Request.Builder()
-            .url("https://api.github.com/repos/$cleanSlug/releases/latest")
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "ClaudeSwitch-Android")
-            .get()
-            .build()
+        val latestReq = buildGitHubGetRequest("https://api.github.com/repos/$cleanSlug/releases/latest")
 
         try {
-            httpClient.newCall(request).execute().use { response ->
+            httpClient.newCall(latestReq).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 when {
-                    response.code == 404 -> Result.failure(
-                        IllegalStateException(
-                            "No published GitHub Release was found yet at github.com/$cleanSlug/releases. Publish a release with an .apk asset or update the repository slug below."
-                        )
-                    )
-                    response.code == 403 -> Result.failure(
-                        IllegalStateException("GitHub API rate limit reached. Try again later or open the Releases page directly.")
-                    )
-                    !response.isSuccessful -> Result.failure(
-                        IllegalStateException("Release check failed with HTTP ${response.code}.")
-                    )
-                    else -> {
+                    response.isSuccessful -> {
                         val info = parseGitHubReleaseJson(body, cleanSlug)
-                        if (info != null) Result.success(info)
+                        return@withContext if (info != null) Result.success(info)
                         else Result.failure(IllegalStateException("Release metadata could not be parsed."))
                     }
+                    response.code == 403 -> {
+                        return@withContext Result.failure(
+                            IllegalStateException("GitHub API rate limit reached. Try again later or open the Releases page directly.")
+                        )
+                    }
+                    response.code != 404 -> {
+                        return@withContext Result.failure(
+                            IllegalStateException("Release check failed with HTTP ${response.code}.")
+                        )
+                    }
+                }
+            }
+
+            // /releases/latest returns 404 when a repo only has pre-releases, has 0 releases, or is private.
+            // Fall back to /releases?per_page=10 to find pre-releases and distinguish empty vs private/missing repos.
+            val listReq = buildGitHubGetRequest("https://api.github.com/repos/$cleanSlug/releases?per_page=10")
+            httpClient.newCall(listReq).execute().use { listResp ->
+                val listBody = listResp.body?.string().orEmpty()
+                when {
+                    listResp.isSuccessful -> {
+                        val parsed = parseGitHubReleasesArrayJson(listBody, cleanSlug)
+                        if (parsed != null) {
+                            Result.success(parsed)
+                        } else {
+                            Result.failure(
+                                IllegalStateException(
+                                    "Repository github.com/$cleanSlug is public, but no GitHub Release is published yet. Open GitHub → Releases → 'Create a new release', attach your .apk file, and publish it."
+                                )
+                            )
+                        }
+                    }
+                    listResp.code == 404 -> Result.failure(
+                        IllegalStateException(
+                            "Repository github.com/$cleanSlug was not found (HTTP 404). Make sure the repository is set to Public on GitHub and double-check the owner/repo spelling."
+                        )
+                    )
+                    listResp.code == 403 -> Result.failure(
+                        IllegalStateException("GitHub API rate limit reached. Try again later or open the Releases page directly.")
+                    )
+                    else -> Result.failure(
+                        IllegalStateException("Release check failed with HTTP ${listResp.code}.")
+                    )
                 }
             }
         } catch (e: CancellationException) {
@@ -164,6 +191,13 @@ class ApkUpdateManager(
             )
         }
     }
+
+    private fun buildGitHubGetRequest(url: String): Request = Request.Builder()
+        .url(url)
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "ClaudeSwitch-Android")
+        .get()
+        .build()
 
     suspend fun downloadApkToStream(
         downloadUrl: String,
@@ -257,21 +291,60 @@ class ApkUpdateManager(
         }
 
         fun sanitizeRepoSlug(raw: String): String? {
-            val trimmed = raw.trim()
+            var trimmed = raw.trim()
+                .substringBefore('?')
+                .substringBefore('#')
+                .trim()
+            if (trimmed.isBlank()) return null
+
+            val isFullGitHubUrl = trimmed.startsWith("https://github.com/", ignoreCase = true) ||
+                trimmed.startsWith("http://github.com/", ignoreCase = true) ||
+                trimmed.startsWith("https://www.github.com/", ignoreCase = true) ||
+                trimmed.startsWith("http://www.github.com/", ignoreCase = true) ||
+                trimmed.startsWith("github.com/", ignoreCase = true) ||
+                trimmed.startsWith("www.github.com/", ignoreCase = true)
+
+            trimmed = trimmed
+                .removePrefix("https://www.github.com/")
+                .removePrefix("http://www.github.com/")
                 .removePrefix("https://github.com/")
                 .removePrefix("http://github.com/")
+                .removePrefix("www.github.com/")
+                .removePrefix("github.com/")
                 .trim('/')
-            val parts = trimmed.split('/')
-            if (parts.size != 2) return null
+
+            val parts = trimmed.split('/').filter { it.isNotBlank() }
+            if (parts.size < 2) return null
+            if (!isFullGitHubUrl && parts.size != 2) return null
+
+            val owner = parts[0]
+            val repo = parts[1].removeSuffix(".git")
             val validSegment = Regex("^[A-Za-z0-9._\\-]{1,80}$")
-            return if (validSegment.matches(parts[0]) && validSegment.matches(parts[1])) {
-                "${parts[0]}/${parts[1]}"
+            return if (validSegment.matches(owner) && validSegment.matches(repo)) {
+                "$owner/$repo"
             } else null
         }
 
         fun releasesPageUrl(repoSlug: String): String? {
             val clean = sanitizeRepoSlug(repoSlug) ?: return null
             return "https://github.com/$clean/releases"
+        }
+
+        fun parseGitHubReleasesArrayJson(rawJson: String, repoSlug: String): ReleaseInfo? {
+            return try {
+                val arr = JSONArray(rawJson)
+                var firstValid: ReleaseInfo? = null
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optBoolean("draft", false)) continue
+                    val parsed = parseGitHubReleaseJson(obj.toString(), repoSlug) ?: continue
+                    if (parsed.apkDownloadUrl != null) return parsed
+                    if (firstValid == null) firstValid = parsed
+                }
+                firstValid
+            } catch (_: Exception) {
+                null
+            }
         }
 
         fun parseGitHubReleaseJson(rawJson: String, repoSlug: String): ReleaseInfo? {
