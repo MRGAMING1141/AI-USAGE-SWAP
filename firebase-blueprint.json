@@ -1,0 +1,45 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Authenticated user account metadata for Claude Switch.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the signed-in Google account." },
+        "displayName": { "type": "string", "description": "Google account display name." },
+        "email": { "type": "string", "description": "Google account email address (private to owner)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "ConnectedAccount": {
+      "title": "ConnectedAccount",
+      "description": "Synced non-secret AI provider account configuration belonging to a user. API keys are never stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Friendly account label." },
+        "accountEmail": { "type": "string", "description": "Optional associated account email label." },
+        "providerType": { "type": "string", "enum": ["GEMINI", "CLAUDE_API", "CHATGPT"] },
+        "authMode": { "type": "string", "enum": ["ACCOUNT_SESSION", "WEB_ACCOUNT_PORTAL", "API_KEY_OPTIONAL"] },
+        "selectedModelId": { "type": "string", "description": "Selected model ID for this account." },
+        "priority": { "type": "integer", "description": "Failover priority rank (1 = highest)." },
+        "enabled": { "type": "boolean", "description": "Whether the account is active for chat and auto-switching." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "providerType", "authMode", "selectedModelId", "priority", "enabled", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Private user workspace document accessible exclusively by the authenticated owner."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/ConnectedAccount" },
+      "description": "User's synced non-secret AI provider account profiles for multi-account failover."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Claude Switch",
+  "description": "Native Android multi-provider AI chat client for Google Gemini and Anthropic Claude with encrypted local credentials, intelligent failover, and offline-first Room storage. By MR_GAMING1141.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
